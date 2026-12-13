@@ -1,0 +1,75 @@
+/** Clicks through the real UI exactly like a player would. */
+import { chromium } from 'playwright-core';
+const URL = process.env.URL || 'http://127.0.0.1:5174/';
+const b = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox','--use-gl=swiftshader','--enable-unsafe-swiftshader','--mute-audio'] });
+const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+const errors = [];
+p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+p.on('pageerror', e => errors.push('pageerror: ' + e.message));
+p.on('requestfailed', r => errors.push('requestfailed: ' + r.url()));
+await p.goto(URL, { waitUntil: 'load' });
+await p.waitForTimeout(1800);
+console.log('title:', await p.title());
+console.log('canvas count:', await p.locator('canvas').count());
+console.log('menu visible:', await p.locator('[data-screen=menu]').evaluate(e => getComputedStyle(e).opacity));
+// click RIDE for real
+await p.locator('#btn-play').click();
+await p.waitForTimeout(1500);
+const d1 = await p.evaluate(() => window.dustline?.game?.debugInfo ?? null);
+console.log('after RIDE click:', JSON.stringify(d1));
+// hold W
+await p.keyboard.down('w');
+await p.waitForTimeout(2500);
+const d2 = await p.evaluate(() => window.dustline.game.debugInfo);
+await p.keyboard.up('w');
+console.log('after W held:', JSON.stringify(d2));
+await p.screenshot({ path: '/tmp/opencode/uiflow-play.png' });
+// pause via button
+await p.keyboard.press('Escape');
+await p.waitForTimeout(600);
+console.log('paused screen:', await p.locator('[data-screen=pause]').evaluate(e => getComputedStyle(e).opacity));
+await p.locator('#btn-pause-resume').click();
+await p.waitForTimeout(600);
+console.log('after resume click:', await p.evaluate(() => window.dustline.game.debugInfo.phase));
+// tracks screen + level card
+await p.keyboard.press('Escape');
+await p.waitForTimeout(400);
+await p.locator('#btn-pause-quit').click();
+await p.waitForTimeout(700);
+await p.locator('#btn-levels').click();
+await p.waitForTimeout(500);
+await p.locator('.level-card').first().click();
+await p.waitForTimeout(1200);
+console.log('after level card click:', JSON.stringify(await p.evaluate(() => window.dustline.game.debugInfo)));
+// controls / settings / bike selection
+await p.keyboard.press('Escape');
+await p.waitForTimeout(300);
+await p.locator('#btn-pause-quit').click();
+await p.waitForTimeout(500);
+await p.locator('#btn-controls').click();
+await p.waitForTimeout(300);
+console.log('controls screen:', await p.locator('[data-screen=controls]').evaluate(e => getComputedStyle(e).visibility));
+await p.locator('#btn-controls-back').click();
+await p.waitForTimeout(300);
+await p.locator('#btn-settings').click();
+await p.waitForTimeout(300);
+await p.locator('#settings-bike .bike-card').nth(1).click();
+await p.waitForTimeout(200);
+console.log('selected bike:', await p.evaluate(() => window.dustline.progress.settings.bike));
+await p.locator('#volume').fill('0.35');
+await p.waitForTimeout(200);
+console.log('volume:', await p.evaluate(() => window.dustline.progress.settings.volume));
+await p.locator('#mute').check();
+await p.waitForTimeout(200);
+console.log('muted:', await p.evaluate(() => window.dustline.progress.settings.muted));
+await p.locator('#mute').uncheck();
+await p.locator('#btn-settings-back').click();
+await p.waitForTimeout(300);
+await p.locator('#menu-bike .bike-card').nth(2).click();
+await p.waitForTimeout(200);
+console.log('menu bike pick:', await p.evaluate(() => window.dustline.progress.settings.bike));
+await p.locator('#btn-play').click();
+await p.waitForTimeout(800);
+console.log('ride with mule:', JSON.stringify(await p.evaluate(() => window.dustline.game.debugInfo)));
+console.log('ERRORS:', JSON.stringify(errors.slice(0, 8)));
+await b.close();
